@@ -2,7 +2,7 @@
 
 import {
   TILE, COLS, ROWS, WORLD_W, WORLD_H, ROUND_TIME, COUNTDOWN, PHASES,
-  MAX_PLAYERS, MAX_HP, DAMAGE, PLAYER, COLORS, PILLARS, BOT_NAMES,
+  MIN_PLAYERS, MAX_PLAYERS, MAX_HP, DAMAGE, PLAYER, COLORS, PILLARS, BOT_NAMES,
 } from './config.js';
 import { EVENT_CLASSES, EVENT_WEIGHTS, EVENT_INFO, SOURCE_NAME, GhostBomb } from './events.js';
 import { updateBot } from './bots.js';
@@ -571,7 +571,7 @@ export class Game {
 
   // ------------------------------------------------------------------ 流程
   startGame() {
-    if (this.mode !== 'lobby' || this.players.length === 0) return;
+    if (this.mode !== 'lobby' || this.players.length < MIN_PLAYERS) return;
     this.resetArena();
     this.mode = 'countdown';
     this.countT = COUNTDOWN;
@@ -598,8 +598,8 @@ export class Game {
 
   checkEnd() {
     const alive = this.players.filter((p) => p.alive);
-    const lastStanding = this.startCount >= 2 && alive.length <= 1;
-    if (lastStanding || alive.length === 0 || this.elapsed >= ROUND_TIME) {
+    const lastStanding = alive.length <= 1;
+    if (lastStanding || this.elapsed >= ROUND_TIME) {
       this.finish(alive, this.elapsed >= ROUND_TIME && !lastStanding);
     }
   }
@@ -721,6 +721,7 @@ export class Game {
     return {
       t: 'init', tile: TILE, cols: COLS, rows: ROWS, colors: COLORS,
       roundTime: ROUND_TIME, url: this.info.url, qr: this.info.qrSvg, maxHp: MAX_HP,
+      minPlayers: MIN_PLAYERS, maxPlayers: MAX_PLAYERS,
     };
   }
 
@@ -772,6 +773,7 @@ export class Game {
       t: 'you', m: this.mode, j: 1, s: p.slot, n: p.name,
       hp: p.hp, a: p.alive ? 1 : 0, g: p.ghost ? 1 : 0, f: p.fallT > 0 ? 1 : 0,
       pl: p.place, k: p.kills, tot: this.startCount,
+      cnt: this.players.length, min: MIN_PLAYERS, max: MAX_PLAYERS,
       pc: +(p.punchCd / PLAYER.punchCd).toFixed(2),
       dc: +(p.dashCd / PLAYER.dashCd).toFixed(2),
       bc: +(p.bombCd / PLAYER.bombCd).toFixed(2),

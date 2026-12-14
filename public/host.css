@@ -66,6 +66,7 @@ html, body {
 .btn.primary:disabled { background: #4e4766; color: #9c94b8; cursor: not-allowed; }
 .btn small { font-size: 18px; opacity: .7; margin-left: 8px; }
 .bot-row .btn { flex: 1; }
+.need-hint { font-size: 24px; font-weight: 800; color: #ffe066; text-align: center; min-height: 1.2em; margin-top: -4px; }
 .sound-hint { margin-top: 18px; font-size: 22px; font-weight: 800; color: #ffe066; animation: blink 1.2s infinite; }
 .sound-hint.hidden { display: none; }
 @keyframes blink { 50% { opacity: .35; } }

@@ -251,7 +251,7 @@ function fmt(s) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0'
 
 let hudKey = '';
 function renderHudRight(m) {
-  const key = [m.m, m.vip, m.m === 'playing' ? m.rt : '', m.alive].join('|');
+  const key = [m.m, m.vip, m.m === 'playing' ? m.rt : '', m.alive, m.cnt].join('|');
   if (key === hudKey) return;
   hudKey = key;
   const el = $('hudRight');
@@ -266,6 +266,7 @@ function renderHudRight(m) {
       const b = document.createElement('button');
       b.className = 'mini-btn';
       b.textContent = '▶ 開始';
+      b.disabled = m.cnt < m.min;
       b.onclick = () => send({ t: 'start' });
       el.appendChild(b);
     }
@@ -284,7 +285,11 @@ function renderStatus(m) {
   const el = $('statusBar');
   el.className = 'status';
   let text = '';
-  if (m.m === 'lobby') text = m.vip ? '✅ 已加入！你是房主👑，人到齊就按「開始」' : '✅ 已加入！看大螢幕找到你，可以先練習';
+  if (m.m === 'lobby') {
+    const need = m.min - m.cnt;
+    if (need > 0) text = `⏳ 還差 ${need} 位玩家才能開始（目前 ${m.cnt} 人）`;
+    else text = m.vip ? `✅ 你是房主👑，${m.cnt} 人到齊就按「開始」` : `✅ 已加入！目前 ${m.cnt} 人，等房主開始`;
+  }
   else if (m.m === 'countdown') text = '準備開始…看大螢幕！';
   else if (m.m === 'playing') {
     if (m.g) text = m.bc > 0 ? '👻 幽靈模式：炸彈裝填中…' : '👻 幽靈模式：按 💣 丟炸彈搗蛋！';

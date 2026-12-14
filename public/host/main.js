@@ -65,8 +65,13 @@ function onState(s) {
     $('results').classList.toggle('hidden', s.m !== 'results');
   }
   if (s.m === 'lobby') {
-    $('startBtn').disabled = s.pl.length === 0;
-    $('botAdd').disabled = s.pl.length >= 8;
+    const min = init?.minPlayers ?? 2, max = init?.maxPlayers ?? 8;
+    const need = Math.max(0, min - s.pl.length);
+    $('startBtn').disabled = need > 0;
+    $('needHint').textContent = need > 0
+      ? `還差 ${need} 位玩家才能開始（可以加電腦玩家）`
+      : s.pl.length >= max ? `已滿 ${max} 人，可以開始了！` : `${s.pl.length} 位玩家，可以開始了！（最多 ${max} 人）`;
+    $('botAdd').disabled = s.pl.length >= max;
     $('botRemove').disabled = !s.pl.some((p) => p.b);
   }
   if (s.m === 'results' && s.res) {

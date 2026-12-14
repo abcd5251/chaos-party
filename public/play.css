@@ -61,6 +61,7 @@ html, body {
   font: inherit; font-weight: 900; font-size: 17px; border: 3px solid #1a1033; border-radius: 14px;
   padding: 8px 12px; background: #3ddc84; color: #10301e; box-shadow: 0 4px 0 #1a1033;
 }
+.mini-btn:disabled { background: #4e4766; color: #9c94b8; box-shadow: none; }
 .mini-btn.ghost { background: rgba(255,255,255,.15); color: #fff; border-color: rgba(255,255,255,.3); box-shadow: none; }
 
 .status {

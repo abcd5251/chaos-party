@@ -21,6 +21,7 @@ export const PHASES = [
   { at: 118, name: '最終決戰', interval: 4.2, maxActive: 2, intensity: 3 },
 ];
 
+export const MIN_PLAYERS = 2; // 至少 2 人才能開始（電腦玩家也算）
 export const MAX_PLAYERS = 8;
 // 血量以「半顆心」為單位：6 = 3 顆心。
 // 被揍掉半顆心，被災難打到或掉下去掉一顆心。
