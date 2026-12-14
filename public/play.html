@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <title>混亂派對 — 控制器</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#1a1033">
+  <link rel="stylesheet" href="/play.css">
+</head>
+<body>
+  <!-- 連線中 -->
+  <section id="scrConnecting" class="screen center">
+    <div class="spinner"></div>
+    <p>連線中…</p>
+  </section>
+
+  <!-- 加入：輸入名字、選顏色 -->
+  <section id="scrJoin" class="screen hidden">
+    <div class="join-wrap">
+      <h1 class="title">混亂派對</h1>
+      <label class="lbl" for="nameInput">你的名字</label>
+      <input id="nameInput" maxlength="8" autocomplete="off" placeholder="最多 8 個字">
+      <div class="lbl">選一個顏色（就是你的角色）</div>
+      <div id="colorGrid" class="color-grid"></div>
+      <p id="joinErr" class="err"></p>
+      <p id="joinBusy" class="busy hidden">⏳ 遊戲進行中，這局結束後就能加入！</p>
+    </div>
+  </section>
+
+  <!-- 控制器 -->
+  <section id="scrPad" class="screen hidden">
+    <header class="hud">
+      <canvas id="me" width="96" height="96"></canvas>
+      <div class="hud-mid">
+        <div id="myName" class="my-name"></div>
+        <div id="hearts" class="hearts"></div>
+      </div>
+      <div id="hudRight" class="hud-right"></div>
+    </header>
+    <div id="statusBar" class="status"></div>
+    <div class="pad">
+      <div id="stickZone" class="stick-zone">
+        <div id="stickBase" class="stick-base"><div id="stickKnob" class="stick-knob"></div></div>
+        <div class="zone-hint">按住拖曳移動</div>
+      </div>
+      <div class="btn-zone">
+        <button id="btnDash" class="act dash"><span class="ic">💨</span><span class="lb">衝刺</span><i class="cd"></i></button>
+        <button id="btnAtk" class="act atk"><span class="ic">👊</span><span class="lb">揍人</span><i class="cd"></i></button>
+      </div>
+    </div>
+    <div id="overlay" class="overlay hidden"></div>
+    <div id="hurtFlash" class="hurt-flash"></div>
+  </section>
+
+  <script type="module" src="/play.js"></script>
+</body>
+</html>
