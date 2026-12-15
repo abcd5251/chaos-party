@@ -22,7 +22,7 @@ export const PHASES = [
 ];
 
 export const MIN_PLAYERS = 2; // 至少 2 人才能開始（電腦玩家也算）
-export const MAX_PLAYERS = 8;
+export const MAX_PLAYERS = 10; // 最多人數＝顏色數量
 // 血量以「半顆心」為單位：6 = 3 顆心。
 // 被揍掉半顆心，被災難打到或掉下去掉一顆心。
 export const MAX_HP = 6;
@@ -52,7 +52,7 @@ export const PLAYER = {
   bombCd: 9,
 };
 
-// 8 種顏色（同時也是 8 個玩家位置）
+// 10 種顏色（同時也是 10 個玩家位置）
 export const COLORS = [
   { id: 'red', name: '紅', hex: '#ff4d5e' },
   { id: 'orange', name: '橘', hex: '#ff9a2e' },
@@ -62,6 +62,8 @@ export const COLORS = [
   { id: 'blue', name: '藍', hex: '#5b6cff' },
   { id: 'purple', name: '紫', hex: '#b06bff' },
   { id: 'pink', name: '粉', hex: '#ff6fcf' },
+  { id: 'lime', name: '萊姆', hex: '#a3e635' },
+  { id: 'brown', name: '棕', hex: '#b0703f' },
 ];
 
 // 固定的柱子（可當掩體）
@@ -69,4 +71,4 @@ export const PILLARS = [
   [4, 2], [13, 2], [4, 7], [13, 7],
 ];
 
-export const BOT_NAMES = ['阿呆', '小胖', '咪咪', '皮皮', '豆豆', '球球', '嘟嘟', '麻糬'];
+export const BOT_NAMES = ['阿呆', '小胖', '咪咪', '皮皮', '豆豆', '球球', '嘟嘟', '麻糬', '湯圓', '布丁'];

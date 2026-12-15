@@ -42,6 +42,8 @@ function connect() {
       renderer.setInit(m);
       $('qr').innerHTML = m.qr;
       $('url').textContent = m.url;
+      $('url').classList.toggle('long', m.url.length > 36);
+      $('wifi').textContent = m.online ? '🌐 Wi-Fi、熱點、4G/5G 都能加入' : '手機要連同一個 Wi-Fi';
     } else if (m.t === 's') {
       prev = cur; prevAt = curAt;
       cur = m; curAt = performance.now();

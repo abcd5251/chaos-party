@@ -1,11 +1,12 @@
 {
   "name": "chaos-party",
   "version": "1.0.0",
-  "description": "混亂派對：8 人手機連線的派對生存遊戲",
+  "description": "混亂派對：2～10 人手機連線的派對生存遊戲",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "online": "node server/online.js"
   },
   "engines": {
     "node": ">=18"

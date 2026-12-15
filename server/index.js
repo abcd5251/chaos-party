@@ -1,5 +1,6 @@
 // 啟動：npm start
 // 大螢幕開 http://localhost:3000 ，手機掃畫面上的 QR Code 加入。
+// 外網模式（手機不用連同一個 Wi-Fi）：npm run online，見 online.js。
 
 import http from 'node:http';
 import os from 'node:os';
@@ -37,7 +38,8 @@ const base = (process.env.PUBLIC_URL || `http://${lanAddress()}:${PORT}`).replac
 const playUrl = `${base}/play`;
 const qrSvg = await QRCode.toString(playUrl, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1a1033', light: '#ffffff' } });
 
-const game = new Game({ url: playUrl, qrSvg });
+const online = process.env.CP_ONLINE === '1';
+const game = new Game({ url: playUrl, qrSvg, online });
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -89,6 +91,8 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  大螢幕（主機）：http://localhost:${PORT}`);
   console.log(`  手機加入網址  ：${playUrl}`);
   console.log('');
-  console.log('  手機要跟這台電腦連同一個 Wi-Fi，掃大螢幕上的 QR Code 即可加入。');
+  console.log(online
+    ? '  外網模式：手機用任何網路都能掃大螢幕上的 QR Code 加入。'
+    : '  手機要跟這台電腦連同一個 Wi-Fi，掃大螢幕上的 QR Code 即可加入。\n  （大家網路不同的話改用 npm run online）');
   console.log('');
 });

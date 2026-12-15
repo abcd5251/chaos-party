@@ -19,7 +19,7 @@ const now = () => performance.now() / 1000;
 
 export class Game {
   constructor(info) {
-    this.info = info; // { url, qrSvg }
+    this.info = info; // { url, qrSvg, online }
     this.hosts = new Set();
     this.phones = new Set(); // 所有手機連線（含還沒加入的）
     this.players = [];
@@ -720,7 +720,7 @@ export class Game {
   initMsg() {
     return {
       t: 'init', tile: TILE, cols: COLS, rows: ROWS, colors: COLORS,
-      roundTime: ROUND_TIME, url: this.info.url, qr: this.info.qrSvg, maxHp: MAX_HP,
+      roundTime: ROUND_TIME, url: this.info.url, qr: this.info.qrSvg, online: !!this.info.online, maxHp: MAX_HP,
       minPlayers: MIN_PLAYERS, maxPlayers: MAX_PLAYERS,
     };
   }
@@ -906,7 +906,7 @@ export class Game {
     } else {
       if (this.players.length >= MAX_PLAYERS) {
         const bot = this.players.find((q) => q.bot);
-        if (!bot) { this.send(ws, { t: 'err', m: '人數已滿（最多 8 人）' }); return; }
+        if (!bot) { this.send(ws, { t: 'err', m: `人數已滿（最多 ${MAX_PLAYERS} 人）` }); return; }
         this.players = this.players.filter((q) => q !== bot);
       }
       // 同一支手機重複加入時沿用舊角色

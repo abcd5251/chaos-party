@@ -42,6 +42,13 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// 文字太長就縮小字級，讓它塞得進 maxW
+function fitSize(ctx, text, size, maxW, weight = 800) {
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  const w = ctx.measureText(text).width;
+  return w > maxW ? Math.max(12, Math.floor(size * maxW / w)) : size;
+}
+
 function outlinedText(ctx, text, x, y, size, color = '#fff', stroke = '#1a1033', weight = 900, lw = null) {
   ctx.font = `${weight} ${size}px ${FONT}`;
   ctx.lineJoin = 'round';
@@ -79,7 +86,7 @@ export class Renderer {
     this.shapes = Array.from({ length: 22 }, (_, i) => ({
       x: hash(i) * VW, y: hash(i + 50) * VH, s: 30 + hash(i + 9) * 90,
       kind: i % 4, rot: hash(i + 3) * 6, vr: (hash(i + 4) - 0.5) * 0.3,
-      vy: -6 - hash(i + 7) * 14, col: ['#ff4d5e', '#ff9a2e', '#ffd93b', '#3ddc84', '#2fd3f5', '#5b6cff', '#b06bff', '#ff6fcf'][i % 8],
+      vy: -6 - hash(i + 7) * 14, col: ['#ff4d5e', '#ff9a2e', '#ffd93b', '#3ddc84', '#2fd3f5', '#5b6cff', '#b06bff', '#ff6fcf', '#a3e635', '#b0703f'][i % 10],
     }));
     this.stars = Array.from({ length: 90 }, (_, i) => ({ x: hash(i * 3.1) * VW, y: hash(i * 7.7) * VH, s: 0.6 + hash(i) * 1.8, p: hash(i * 1.3) * 6 }));
     this.resize();
@@ -1313,11 +1320,12 @@ export class Renderer {
     const L = LAYOUT.lobby;
     ctx.textAlign = 'center';
     outlinedText(ctx, '🎮 練習場：加入後就能先跑跑看、揍揍看（不會扣血）', L.x + (this.W * L.s) / 2, L.y - 40, 30, '#ffffff', '#1a1033', 800, 6);
-    // 8 個顏色位置
+    // 每個顏色一個位置
+    const n = this.colors.length;
     const y = L.y + (this.H + DEPTH) * L.s + 40;
-    const w = 118, gap = 9;
-    const x0 = L.x + (this.W * L.s - (8 * w + 7 * gap)) / 2;
-    for (let k = 0; k < 8; k++) {
+    const gap = 8, w = Math.floor((this.W * L.s - (n - 1) * gap) / n);
+    const x0 = L.x + (this.W * L.s - (n * w + (n - 1) * gap)) / 2;
+    for (let k = 0; k < n; k++) {
       const x = x0 + k * (w + gap);
       const p = s.pl.find((q) => q.s === k);
       const col = this.colors[k];
@@ -1332,7 +1340,8 @@ export class Renderer {
       if (p) {
         drawBlob(ctx, x + w / 2, y + 56, 20, col, { t: now, seed: k, fy: 0.4 });
         ctx.textAlign = 'center';
-        outlinedText(ctx, (p.b ? '🤖' : '') + p.n, x + w / 2, y + 84, 18, '#fff', shade(col, -0.6), 800, 5);
+        const label = (p.b ? '🤖' : '') + p.n;
+        outlinedText(ctx, label, x + w / 2, y + 84, fitSize(ctx, label, 18, w - 10), '#fff', shade(col, -0.6), 800, 5);
         if (s.vip === k) outlinedText(ctx, '👑', x + w - 16, y + 22, 20);
       } else {
         ctx.fillStyle = rgba(col, 0.8);
@@ -1367,15 +1376,17 @@ export class Renderer {
 
     this.drawBanner(now);
     for (const p of s.pl) this.drawCard(p, now, s);
-    for (let k = 0; k < 8; k++) if (!s.pl.some((p) => p.s === k)) this.drawEmptyCard(k);
+    for (let k = 0; k < this.colors.length; k++) if (!s.pl.some((p) => p.s === k)) this.drawEmptyCard(k);
     this.drawFeed(now);
     this.drawBig(now);
   }
 
   cardPos(slot) {
-    const left = slot < 4;
-    const k = slot % 4;
-    return { x: left ? 14 : VW - 14 - 232, y: 26 + k * 262, w: 232, h: 246 };
+    const perSide = Math.ceil(this.colors.length / 2);
+    const left = slot < perSide;
+    const k = slot % perSide;
+    const pitch = Math.floor((VH - 40) / perSide);
+    return { x: left ? 14 : VW - 14 - 232, y: 22 + k * pitch, w: 232, h: pitch - 12 };
   }
 
   drawEmptyCard(slot) {
@@ -1414,29 +1425,29 @@ export class Renderer {
     roundRect(ctx, x, y, w, h, 22);
     ctx.clip();
     ctx.fillStyle = dead ? 'rgba(120,110,140,0.4)' : rgba(col, 0.35);
-    ctx.fillRect(x, y, w, 96);
+    ctx.fillRect(x, y, w, 80);
     ctx.restore();
 
     if (dead) {
-      drawBlob(ctx, x + 58, y + 84, 30, col, { ghost: true, t: now, seed: p.s });
+      drawBlob(ctx, x + 52, y + 70, 26, col, { ghost: true, t: now, seed: p.s });
     } else {
-      drawBlob(ctx, x + 58, y + 86, 30, col, { t: now, seed: p.s, face: p.hf ? 'ouch' : 'normal', fy: 0.4 });
+      drawBlob(ctx, x + 52, y + 72, 26, col, { t: now, seed: p.s, face: p.hf ? 'ouch' : 'normal', fy: 0.4 });
     }
     ctx.textAlign = 'left';
     const name = (p.b ? '🤖' : '') + p.n;
-    outlinedText(ctx, name, x + 104, y + 52, name.length > 5 ? 24 : 30, '#ffffff', '#1a1033', 900, 5);
-    if (!p.on && !p.b) outlinedText(ctx, '📵 斷線', x + 104, y + 84, 20, '#ffb3b3', '#1a1033', 800, 4);
-    else outlinedText(ctx, `⚔️ ${p.k}`, x + 104, y + 86, 24, '#ffe066', '#1a1033', 900, 4);
+    outlinedText(ctx, name, x + 92, y + 44, fitSize(ctx, name, 28, w - 102, 900), '#ffffff', '#1a1033', 900, 5);
+    if (!p.on && !p.b) outlinedText(ctx, '📵 斷線', x + 92, y + 72, 19, '#ffb3b3', '#1a1033', 800, 4);
+    else outlinedText(ctx, `⚔️ ${p.k}`, x + 92, y + 73, 22, '#ffe066', '#1a1033', 900, 4);
 
     if (dead) {
       ctx.textAlign = 'center';
-      outlinedText(ctx, `第 ${p.pl} 名`, x + w / 2, y + 160, 40, '#c9c2d9', '#1a1033', 900, 6);
-      outlinedText(ctx, '👻 幽靈搗蛋中', x + w / 2, y + 206, 22, '#a99fc0', '#1a1033', 800, 4);
+      outlinedText(ctx, `第 ${p.pl} 名`, x + w / 2, y + 128, 36, '#c9c2d9', '#1a1033', 900, 6);
+      outlinedText(ctx, '👻 幽靈搗蛋中', x + w / 2, y + h - 18, 20, '#a99fc0', '#1a1033', 800, 4);
     } else {
-      drawHearts(ctx, x + w / 2, y + 152, 40, p.hp, this.maxHp, 1.25);
+      drawHearts(ctx, x + w / 2, y + 122, 34, p.hp, this.maxHp, 1.25);
       ctx.textAlign = 'center';
       const st = p.fa > 0 ? '😱 掉下去了！' : p.iv ? '✨ 無敵中' : '💪 存活中';
-      outlinedText(ctx, st, x + w / 2, y + 222, 22, p.fa > 0 ? '#ff9aa8' : '#b8f5cf', '#1a1033', 800, 4);
+      outlinedText(ctx, st, x + w / 2, y + h - 18, 20, p.fa > 0 ? '#ff9aa8' : '#b8f5cf', '#1a1033', 800, 4);
     }
     ctx.restore();
   }
