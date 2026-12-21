@@ -9,17 +9,22 @@ export const ROWS = 10;
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
 
-// 一局最長秒數（含最終縮圈），加上倒數與結算約 3 分鐘
+// 一局最長秒數（保險上限）。加上倒數 3.5 秒、結算 3 秒，整局一定在 3 分鐘內結束。
+// 實際上「毒霧」會在上限之前分出勝負，見下面的 POISON。
 export const ROUND_TIME = 150;
 export const COUNTDOWN = 3.5;
 
-// 各階段開始的「已經過秒數」
+// 各階段開始的「已經過秒數」：越後面災難越頻繁、越多個同時發生
 export const PHASES = [
-  { at: 0, name: '暖身', interval: 5.2, maxActive: 1, intensity: 1 },
-  { at: 30, name: '混亂升級', interval: 4.2, maxActive: 2, intensity: 2 },
-  { at: 80, name: '大災難', interval: 3.6, maxActive: 3, intensity: 3 },
-  { at: 118, name: '最終決戰', interval: 4.2, maxActive: 2, intensity: 3 },
+  { at: 0, name: '暖身', interval: 4.6, maxActive: 1, intensity: 1 },
+  { at: 25, name: '混亂升級', interval: 3.8, maxActive: 2, intensity: 2 },
+  { at: 60, name: '大災難', interval: 3.2, maxActive: 3, intensity: 3 },
+  { at: 95, name: '最終決戰', interval: 3.6, maxActive: 2, intensity: 3 }, // 地圖從邊緣開始崩塌
 ];
+
+// 毒霧驟死：時間一到，所有存活玩家每隔 every 秒掉 damage（半顆心為單位），
+// 無敵也擋不住，而且不再出現愛心。滿血 6 格最多撐 6 次，所以一定在 ROUND_TIME 前分出勝負。
+export const POISON = { at: 130, delay: 1.5, every: 2.5, damage: 1 };
 
 export const MIN_PLAYERS = 2; // 至少 2 人才能開始（電腦玩家也算）
 export const MAX_PLAYERS = 10; // 最多人數＝顏色數量

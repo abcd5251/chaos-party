@@ -1,2 +1,4 @@
 node_modules/
 .DS_Store
+# 成績紀錄只存在本機
+data/

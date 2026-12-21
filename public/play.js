@@ -236,7 +236,8 @@ function onYou(m) {
   $('myName').textContent = m.n;
   const hc = heartsCanvas.getContext('2d');
   hc.clearRect(0, 0, 240, 60);
-  if (m.m !== 'lobby') drawHearts(hc, 60, 34, 40, m.hp, 6, 1.25);
+  // 3 顆心寬 40、間距 1.25 倍：中心放在 70，最左邊的心才不會被切到
+  if (m.m !== 'lobby') drawHearts(hc, 70, 34, 40, m.hp, 6, 1.25);
   $('hearts').style.visibility = m.m === 'lobby' ? 'hidden' : 'visible';
 
   if (prevMe?.j && m.hp < prevMe.hp && m.m === 'playing') hurtFlash();
@@ -295,6 +296,7 @@ function renderStatus(m) {
     if (m.g) text = m.bc > 0 ? '👻 幽靈模式：炸彈裝填中…' : '👻 幽靈模式：按 💣 丟炸彈搗蛋！';
     else if (m.f) text = '😱 掉下去了！';
     else if (m.ev) { text = `⚠️ ${m.ev.i} ${m.ev.n}！`; el.classList.add('warn'); }
+    else if (m.po) { text = '☠️ 毒霧中！每 2.5 秒扣半顆心，撐住！'; el.classList.add('warn'); }
     else if (m.rev) { text = '🔄 控制反轉中！上下左右顛倒！'; el.classList.add('rev'); }
     else if (m.ice) text = '🧊 地板超滑，小心煞不住！';
     else text = '💪 活下去！眼睛看大螢幕';

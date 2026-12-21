@@ -29,7 +29,7 @@
         <li><b>💨 衝刺</b>：閃避災難、撞飛別人、飛越小洞</li>
         <li><b>❤️ 3 顆心</b>：被災難打到或掉下去扣 1 顆</li>
         <li><b>👻 淘汰</b>後變幽靈，可以丟炸彈搗蛋</li>
-        <li><b>🏆 活到最後</b>的人獲勝（最長 2:30）</li>
+        <li><b>🏆 活到最後</b>的人獲勝（最後毒霧，2:30 內必分勝負）</li>
       </ul>
       <div class="actions">
         <button id="startBtn" class="btn primary">▶ 開始遊戲 <small>Enter</small></button>
@@ -37,6 +37,7 @@
         <div class="bot-row">
           <button id="botAdd" class="btn">＋ 電腦玩家</button>
           <button id="botRemove" class="btn">－ 電腦玩家</button>
+          <button id="boardBtn" class="btn gold">🏆 總排名</button>
         </div>
       </div>
       <div id="soundHint" class="sound-hint">🔈 點一下畫面開啟音效</div>
@@ -47,7 +48,23 @@
       <div id="podium" class="podium"></div>
       <div id="ranking" class="ranking"></div>
       <div class="actions center">
-        <button id="againBtn" class="btn primary">🔁 回大廳再來一局 <small>Enter</small></button>
+        <div class="result-btns">
+          <button id="againBtn" class="btn primary">🔁 回大廳再來一局 <small>Enter</small></button>
+          <button id="boardBtn2" class="btn gold big">🏆 總排名 <small>R</small></button>
+        </div>
+        <div id="savedHint" class="saved-hint"></div>
+      </div>
+    </section>
+
+    <section id="board" class="panel hidden">
+      <div class="board-head">
+        <h1>🏆 總排名</h1>
+        <div id="boardInfo" class="board-info"></div>
+      </div>
+      <div id="boardList" class="board-list"></div>
+      <div class="board-actions">
+        <button id="boardClear" class="btn danger">🗑 清除紀錄</button>
+        <button id="boardClose" class="btn">✕ 關閉 <small>Esc</small></button>
       </div>
     </section>
 

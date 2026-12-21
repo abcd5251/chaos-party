@@ -1,7 +1,7 @@
 // 遊戲主邏輯：伺服器端權威模擬（60Hz），大螢幕只負責畫面，手機只送操作。
 
 import {
-  TILE, COLS, ROWS, WORLD_W, WORLD_H, ROUND_TIME, COUNTDOWN, PHASES,
+  TILE, COLS, ROWS, WORLD_W, WORLD_H, ROUND_TIME, COUNTDOWN, PHASES, POISON,
   MIN_PLAYERS, MAX_PLAYERS, MAX_HP, DAMAGE, PLAYER, COLORS, PILLARS, BOT_NAMES,
 } from './config.js';
 import { EVENT_CLASSES, EVENT_WEIGHTS, EVENT_INFO, SOURCE_NAME, GhostBomb } from './events.js';
@@ -19,7 +19,8 @@ const now = () => performance.now() / 1000;
 
 export class Game {
   constructor(info) {
-    this.info = info; // { url, qrSvg, online }
+    this.info = info; // { url, qrSvg, online, records }
+    this.records = info.records || null; // 成績紀錄（存在本機 data/records.json）
     this.hosts = new Set();
     this.phones = new Set(); // 所有手機連線（含還沒加入的）
     this.players = [];
@@ -56,6 +57,8 @@ export class Game {
     this.nextShrinkAt = Infinity;
     this.heartAt = 12;
     this.lastEvent = null;
+    this.poisonOn = false;
+    this.nextPoisonAt = Infinity;
   }
 
   tileIndexAt(x, y) {
@@ -128,7 +131,7 @@ export class Game {
     this.crates.delete(i);
     const x = (i % COLS + 0.5) * TILE, y = (Math.floor(i / COLS) + 0.5) * TILE;
     this.fx({ k: 'crate', x, y });
-    if (canDrop && Math.random() < 0.4) this.pickups.push({ id: Math.random(), x, y, life: 10 });
+    if (canDrop && !this.poisonOn && Math.random() < 0.4) this.pickups.push({ id: Math.random(), x, y, life: 10 });
   }
 
   updateCrates(dt) {
@@ -165,7 +168,7 @@ export class Game {
       fx: 1, fy: 0, inX: 0, inY: 0,
       hp: MAX_HP, alive: true, ghost: false, invuln: 0, punchShield: 0, hitFlash: 0,
       punchCd: 0, punchT: 0, dashT: 0, dashCd: 0, dashX: 1, dashY: 0, dashHits: new Set(),
-      fallT: 0, bombCd: 0, kills: 0, place: null, deathTime: null,
+      fallT: 0, bombCd: 0, kills: 0, dealt: 0, place: null, deathTime: null,
       lastHitBy: null, lastHitAt: -99,
       slow: 1, flowX: 0, flowY: 0, moving: false,
       ai: bot ? { think: 0, skill: rand(0.55, 0.85), wx: WORLD_W / 2, wy: WORLD_H / 2, aggro: rand(140, 300), mood: 0, hunting: false } : null,
@@ -238,7 +241,9 @@ export class Game {
       this.fx({ k: 'hit', x: Math.round(p.x), y: Math.round(p.y), c: p.slot, soft: 1 });
       return false;
     }
-    p.hp -= DAMAGE[src] ?? DAMAGE.default;
+    const dmg = DAMAGE[src] ?? DAMAGE.default;
+    p.hp -= dmg;
+    if (attacker && attacker !== p) attacker.dealt += dmg; // 打出的傷害（同時淘汰時拿來比）
     p.invuln = src === 'punch' ? PLAYER.punchInvuln : PLAYER.hurtInvuln;
     if (src === 'punch') p.punchShield = PLAYER.punchShield;
     p.hitFlash = 0.3;
@@ -522,9 +527,34 @@ export class Game {
       const P = PHASES[this.phase];
       this.nextEventAt = this.elapsed + (ok ? P.interval * rand(0.85, 1.15) : 0.8);
     }
-    if (this.elapsed >= this.heartAt) {
+    if (!this.poisonOn && this.elapsed >= this.heartAt) {
       this.spawnHeart();
       this.heartAt = this.elapsed + rand(13, 19);
+    }
+    if (!this.poisonOn && this.elapsed >= POISON.at) this.startPoison();
+    if (this.poisonOn && this.elapsed >= this.nextPoisonAt) {
+      this.nextPoisonAt += POISON.every;
+      this.poisonTick();
+    }
+  }
+
+  startPoison() {
+    this.poisonOn = true;
+    this.pickups = [];
+    this.nextPoisonAt = this.elapsed + POISON.delay;
+    this.announce('poison');
+  }
+
+  // 毒霧：所有存活玩家一起掉血，無敵也擋不住，保證這一局一定會分出勝負
+  poisonTick() {
+    this.fx({ k: 'poison' });
+    for (const p of this.players) {
+      if (!p.alive || p.ghost || p.fallT > 0) continue;
+      p.hp -= POISON.damage;
+      p.hitFlash = 0.3;
+      this.fx({ k: 'hit', x: Math.round(p.x), y: Math.round(p.y), c: p.slot, src: 'poison' });
+      this.buzz(p, p.hp <= 0 ? [300, 80, 300] : [60]);
+      if (p.hp <= 0) this.kill(p, 'poison', null);
     }
   }
 
@@ -557,6 +587,7 @@ export class Game {
       if (this.shrinkStep < 4) { this.announce('shrink'); this.shrinkRing(this.shrinkStep++); }
       return;
     }
+    if (type === 'poison') { if (!this.poisonOn) this.startPoison(); return; }
     const C = EVENT_CLASSES[type];
     if (!C) return;
     this.events.push(new C(this, PHASES[this.phase].intensity));
@@ -587,7 +618,7 @@ export class Game {
       p.vx = p.vy = p.kvx = p.kvy = 0;
       p.fx = -Math.cos(a); p.fy = -Math.sin(a);
       p.hp = MAX_HP; p.alive = true; p.ghost = false;
-      p.kills = 0; p.place = null; p.deathTime = null;
+      p.kills = 0; p.dealt = 0; p.place = null; p.deathTime = null;
       p.invuln = 0; p.punchShield = 0; p.fallT = 0; p.dashT = 0; p.dashCd = 0; p.punchCd = 0; p.bombCd = 0;
       p.lastHitBy = null; p.lastHitAt = -99;
       this.collideSolids(p);
@@ -605,11 +636,11 @@ export class Game {
   }
 
   finish(alive, timeUp) {
-    // 存活者依血量、擊殺數排名（相同就並列）
-    alive.sort((a, b) => b.hp - a.hp || b.kills - a.kills);
+    // 存活者依血量、擊殺數、打出的傷害排名（全部一樣才並列）
+    alive.sort((a, b) => b.hp - a.hp || b.kills - a.kills || b.dealt - a.dealt);
     alive.forEach((p, k) => {
       const prev = alive[k - 1];
-      p.place = prev && prev.hp === p.hp && prev.kills === p.kills ? prev.place : k + 1;
+      p.place = prev && prev.hp === p.hp && prev.kills === p.kills && prev.dealt === p.dealt ? prev.place : k + 1;
     });
     this.mode = 'ending';
     this.endT = 3;
@@ -627,7 +658,33 @@ export class Game {
         tm: Math.round(p.deathTime ?? this.elapsed), hp: Math.max(0, p.hp),
       }));
     this.events = [];
+    this.recordRound();
     this.rosterChanged();
+  }
+
+  // 把這一局真人玩家的名次和存活時間記下來（電腦玩家不算）
+  recordRound() {
+    if (!this.records) return;
+    const humans = this.players.filter((p) => !p.bot).map((p) => ({
+      id: p.clientId || `name:${p.name}`, n: p.name, c: p.slot, pl: p.place ?? this.players.length,
+      tm: Math.round((p.deathTime ?? this.elapsed) * 10) / 10, k: p.kills, hp: Math.max(0, p.hp),
+    }));
+    if (!humans.length) return;
+    try {
+      this.records.addRound(humans, this.players.length);
+    } catch (e) {
+      console.error('成績寫入失敗：', e.message);
+    }
+    this.broadcastBoard();
+  }
+
+  boardMsg() {
+    return { t: 'board', ...(this.records ? this.records.board() : { rounds: 0, rows: [] }) };
+  }
+
+  broadcastBoard() {
+    const msg = JSON.stringify(this.boardMsg());
+    for (const ws of this.hosts) this.send(ws, msg);
   }
 
   backToLobby() {
@@ -637,7 +694,7 @@ export class Game {
     this.mode = 'lobby';
     this.results = null;
     for (const p of this.players) {
-      p.hp = MAX_HP; p.alive = true; p.ghost = false; p.place = null; p.deathTime = null; p.kills = 0;
+      p.hp = MAX_HP; p.alive = true; p.ghost = false; p.place = null; p.deathTime = null; p.kills = 0; p.dealt = 0;
       this.respawn(p, true);
     }
     this.rosterChanged();
@@ -695,8 +752,13 @@ export class Game {
     this.separatePlayers();
 
     if (this.deaths.length) {
+      // 同一瞬間被淘汰的人：擊殺多、打出傷害多的排前面，全部一樣才並列
       const aliveCount = this.players.filter((p) => p.alive).length;
-      for (const d of this.deaths) d.place = aliveCount + 1;
+      const ds = [...this.deaths].sort((a, b) => b.kills - a.kills || b.dealt - a.dealt);
+      ds.forEach((d, i) => {
+        const prev = ds[i - 1];
+        d.place = prev && prev.kills === d.kills && prev.dealt === d.dealt ? prev.place : aliveCount + 1 + i;
+      });
       this.deaths = [];
     }
     if (this.mode === 'playing') this.checkEnd();
@@ -755,6 +817,7 @@ export class Game {
       pk: this.pickups.map((h) => [Math.round(h.x), Math.round(h.y), +h.life.toFixed(1)]),
       ice: this.ice ? 1 : 0,
       rev: this.reverse ? 1 : 0,
+      po: this.poisonOn ? 1 : 0,
       fx: this.fxQueue,
       res: this.mode === 'results' ? this.results : null,
     };
@@ -777,7 +840,7 @@ export class Game {
       pc: +(p.punchCd / PLAYER.punchCd).toFixed(2),
       dc: +(p.dashCd / PLAYER.dashCd).toFixed(2),
       bc: +(p.bombCd / PLAYER.bombCd).toFixed(2),
-      rev: this.reverse ? 1 : 0, ice: this.ice ? 1 : 0,
+      rev: this.reverse ? 1 : 0, ice: this.ice ? 1 : 0, po: this.poisonOn ? 1 : 0,
       rt: Math.ceil(Math.max(0, ROUND_TIME - this.elapsed)),
       cd: Math.ceil(this.countT),
       ev: ev ? { n: ev.name, i: ev.icon } : null,
@@ -836,6 +899,7 @@ export class Game {
         ws.role = 'host';
         this.hosts.add(ws);
         this.send(ws, this.initMsg());
+        this.send(ws, this.boardMsg());
       } else {
         ws.role = 'phone';
         this.phones.add(ws);
@@ -859,6 +923,11 @@ export class Game {
       else if (msg.t === 'bot+') this.addBot();
       else if (msg.t === 'bot-') this.removeBot();
       else if (msg.t === 'debug') this.debugEvent(String(msg.type));
+      else if (msg.t === 'board') this.send(ws, this.boardMsg());
+      else if (msg.t === 'clearBoard' && this.records) {
+        try { this.records.clear(); } catch (e) { console.error('清除紀錄失敗：', e.message); }
+        this.broadcastBoard();
+      }
       return;
     }
 

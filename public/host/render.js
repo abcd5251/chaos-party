@@ -158,7 +158,7 @@ export class Renderer {
           sfx.play('boing');
         } else {
           this.burst(f.x, f.y - 30, 14, ['#fff', '#ffe066', col], 260, 0.6, 4);
-          this.text(f.x, f.y - 70, f.src === 'punch' || f.src === 'bomb' ? '-½ ❤' : '-1 ❤', '#ff5577', 30);
+          this.text(f.x, f.y - 70, f.src === 'punch' || f.src === 'bomb' || f.src === 'poison' ? '-½ ❤' : '-1 ❤', '#ff5577', 30);
           this.shake(f.src === 'punch' ? 3 : 6);
           sfx.play('hurt');
         }
@@ -349,6 +349,7 @@ export class Renderer {
 
     // 全螢幕效果
     if (cur.rev) this.drawReverseTint(now);
+    if (cur.po && cur.m === 'playing') this.drawPoisonTint(now);
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(255,255,255,${this.flash})`;
       ctx.fillRect(0, 0, VW, VH);
@@ -1257,6 +1258,17 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawPoisonTint(now) {
+    const ctx = this.ctx;
+    ctx.save();
+    const g = ctx.createRadialGradient(VW / 2, VH / 2, VH * 0.25, VW / 2, VH / 2, VW * 0.62);
+    g.addColorStop(0, 'rgba(90,220,80,0)');
+    g.addColorStop(1, `rgba(90,220,80,${0.32 + 0.08 * Math.sin(now * 4)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, VW, VH);
+    ctx.restore();
+  }
+
   // ------------------------------------------------------------------ 粒子
   drawParticles(now, dt) {
     const ctx = this.ctx;
@@ -1366,6 +1378,7 @@ export class Renderer {
     ctx.stroke();
     ctx.textAlign = 'center';
     outlinedText(ctx, `⏱ ${mm}:${ss}`, 385, 96, 52, urgent ? '#ff6b7a' : '#ffffff', '#1a1033', 900, 0.1);
+    if (s.po && s.m === 'playing') outlinedText(ctx, '☠️ 毒霧驟死', 385, 172, 34, Math.floor(now * 3) % 2 ? '#7dff6b' : '#c6ffb8', '#1a1033', 900, 0.1);
     const alive = s.pl.filter((p) => p.a).length;
     ctx.fillStyle = 'rgba(15,8,35,0.85)';
     roundRect(ctx, 1420, 26, 230, 100, 24);

@@ -32,12 +32,13 @@ export const EVENT_INFO = {
   ice: { name: '冰凍地板', icon: '🧊', desc: '超滑！小心煞不住！' },
   reverse: { name: '控制反轉', icon: '🔄', desc: '上下左右全部顛倒！' },
   shrink: { name: '地圖崩塌', icon: '💀', desc: '邊緣正在崩落，往中間跑！' },
+  poison: { name: '毒霧驟死', icon: '☠️', desc: '每 2.5 秒全員扣半顆心，撐到最後的人贏！' },
 };
 
 // 傷害來源的中文名稱（擊殺訊息用）
 export const SOURCE_NAME = {
   punch: '拳頭', fall: '深淵', fire: '火焰', meteor: '隕石', boulder: '滾石',
-  lightning: '雷電', tornado: '龍捲風', crates: '空投箱', bomb: '幽靈炸彈',
+  lightning: '雷電', tornado: '龍捲風', crates: '空投箱', bomb: '幽靈炸彈', poison: '毒霧',
 };
 
 class BaseEvent {

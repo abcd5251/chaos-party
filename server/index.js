@@ -11,6 +11,7 @@ import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { PORT } from './config.js';
 import { Game } from './game.js';
+import { Records } from './records.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(__dirname, '..', 'public');
@@ -39,7 +40,8 @@ const playUrl = `${base}/play`;
 const qrSvg = await QRCode.toString(playUrl, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1a1033', light: '#ffffff' } });
 
 const online = process.env.CP_ONLINE === '1';
-const game = new Game({ url: playUrl, qrSvg, online });
+const records = new Records(); // 成績存在 data/records.json
+const game = new Game({ url: playUrl, qrSvg, online, records });
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
