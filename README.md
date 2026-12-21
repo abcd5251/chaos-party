@@ -2,6 +2,31 @@
 
 2～10 人同樂的派對生存遊戲。電腦接大螢幕當主機，大家用**手機掃 QR Code** 當搖桿，在一座會慢慢崩落的**圓柱平台**上純走位、躲避各種隨機災難，**活到最後的人獲勝**。一局最長 2 分 30 秒，最後有毒霧，一定分出勝負；每局成績會自動記錄，按一下就能看全部人的總排名。
 
+## 活動當天啟動（照著貼就好）
+
+第一次在這台電腦用（只要做一次）：
+
+```bash
+git clone git@github.com:abcd5251/chaos-party.git
+cd chaos-party
+npm install
+brew install cloudflared
+```
+
+每次開場：
+
+```bash
+cd chaos-party
+caffeinate -dis npm run online -- --no-open
+```
+
+- `caffeinate -dis`：遊戲跑著的時候 Mac 不會睡眠、螢幕不會關（macOS 內建）。
+- `npm run online`：開 Cloudflare 外網通道，大家用 Wi-Fi、熱點、4G/5G 都能加入。
+- `--no-open`：不自動開瀏覽器，自己用 Chrome 打開 `http://localhost:3000` 當大螢幕，按 `F` 全螢幕。
+- 看到「✅ 外網連線正常」就可以讓大家掃大螢幕上的 QR Code。
+- 結束按 `Ctrl+C`。**網址每次啟動都會換**，重開後大螢幕要重新整理（Cmd+R），大家要重掃 QR Code。
+- 大家都連同一個 Wi-Fi 的話，也可以改用 `caffeinate -dis npm start`（不用 cloudflared，延遲最低）。
+
 ## 快速開始
 
 需要 [Node.js](https://nodejs.org/) 18 以上。
