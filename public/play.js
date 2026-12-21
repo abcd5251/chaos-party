@@ -169,9 +169,8 @@ function bindBtn(el, msg) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 bindBtn($('btnAtk'), 'a');
-bindBtn($('btnDash'), 'd');
 
-// 電腦測試用：WASD / 方向鍵 + J(揍) K(衝刺)
+// 電腦測試用：WASD / 方向鍵移動，J 或空白鍵丟炸彈（幽靈時）
 const keys = new Set();
 function keyVec() {
   const x = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
@@ -183,7 +182,6 @@ addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (e.repeat) return;
   if (k === 'j' || k === ' ') send({ t: 'a' });
-  else if (k === 'k' || k === 'shift') send({ t: 'd' });
   else { keys.add(k); const v = keyVec(); if (v && stickId === null) { const m = Math.hypot(v.x, v.y); vec = { x: v.x / m, y: v.y / m }; sendStick(true); } }
 });
 addEventListener('keyup', (e) => {
@@ -294,7 +292,8 @@ function renderStatus(m) {
   else if (m.m === 'countdown') text = '準備開始…看大螢幕！';
   else if (m.m === 'playing') {
     if (m.g) text = m.bc > 0 ? '👻 幽靈模式：炸彈裝填中…' : '👻 幽靈模式：按 💣 丟炸彈搗蛋！';
-    else if (m.f) text = '😱 掉下去了！';
+    else if (m.f) text = '😱 掉進尖刺坑了！-1 顆心';
+    else if (m.eg) { text = '⚠️ 你站的外圈要掉了！快往中間走！'; el.classList.add('warn'); }
     else if (m.ev) { text = `⚠️ ${m.ev.i} ${m.ev.n}！`; el.classList.add('warn'); }
     else if (m.po) { text = '☠️ 毒霧中！每 2.5 秒扣半顆心，撐住！'; el.classList.add('warn'); }
     else if (m.rev) { text = '🔄 控制反轉中！上下左右顛倒！'; el.classList.add('rev'); }
@@ -306,14 +305,11 @@ function renderStatus(m) {
 }
 
 function renderButtons(m) {
-  const atk = $('btnAtk'), dash = $('btnDash');
+  const atk = $('btnAtk');
   const ghost = !!m.g;
-  atk.querySelector('.ic').textContent = ghost ? '💣' : '👊';
-  atk.querySelector('.lb').textContent = ghost ? '炸彈' : '揍人';
-  atk.querySelector('.cd').style.height = `${(ghost ? m.bc : m.pc) * 100}%`;
-  dash.querySelector('.cd').style.height = `${(ghost ? 1 : m.dc) * 100}%`;
-  dash.classList.toggle('off', ghost);
-  atk.classList.toggle('off', ghost && m.m !== 'playing');
+  $('btnZone').classList.toggle('hidden', !ghost);
+  atk.querySelector('.cd').style.height = `${m.bc * 100}%`;
+  atk.classList.toggle('off', m.m !== 'playing');
 }
 
 let overlayKey = '';

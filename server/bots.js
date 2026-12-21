@@ -1,5 +1,5 @@
 // 電腦玩家：人數不夠時補位，也方便一個人測試。
-// 策略很簡單：危險就躲、安全就去追人揍、血少就去撿愛心。
+// 策略很簡單：危險就躲、血少就去撿愛心、其他時間在平台上閒晃（純走位，不會揍人或衝刺）。
 
 import { WORLD_W, WORLD_H, MAX_HP } from './config.js';
 
@@ -63,13 +63,7 @@ export function updateBot(p, g, dt) {
   if (here > 0.3 && notices) {
     ai.flee = 0.5;
     const dir = safestDirection(p, g);
-    if (dir) {
-      go(dir[0], dir[1]);
-      if (here >= 1 && p.dashCd <= 0 && Math.random() < 0.3 * ai.skill) {
-        p.inX = dir[0] * flip; p.inY = dir[1] * flip;
-        g.onDash(p);
-      }
-    }
+    if (dir) go(dir[0], dir[1]);
     return;
   }
 
@@ -83,36 +77,11 @@ export function updateBot(p, g, dt) {
     if (h && hd < 450) { moveSafely(p, g, h.x - p.x, h.y - p.y, go); return; }
   }
 
-  // 3) 追人揍
-  let target = null, tdist = Infinity;
-  for (const q of g.activePlayers()) {
-    if (q === p) continue;
-    const d = Math.hypot(q.x - p.x, q.y - p.y);
-    if (d < tdist) { tdist = d; target = q; }
-  }
-  // 心情：一陣子想打架、一陣子只想閒晃
-  ai.mood -= 0.12;
-  if (ai.mood <= 0) {
-    ai.mood = rand(2, 5);
-    ai.hunting = Math.random() < (g.mode === 'lobby' ? 0.25 : 0.35);
-  }
-  if (target && tdist < ai.aggro && ai.hunting) {
-    const dx = target.x - p.x, dy = target.y - p.y;
-    if (tdist < 62 && p.punchCd <= 0 && Math.random() < 0.25) {
-      p.fx = dx / tdist; p.fy = dy / tdist;
-      g.onAttack(p);
-    }
-    if (tdist > 40) moveSafely(p, g, dx, dy, go);
-    else go(dx * 0.2, dy * 0.2);
-    // 偶爾衝刺撞人
-    if (tdist < 160 && tdist > 70 && p.dashCd <= 0 && Math.random() < 0.06) g.onDash(p);
-    return;
-  }
-
-  // 4) 閒晃
-  if (Math.hypot(ai.wx - p.x, ai.wy - p.y) < 40 || Math.random() < 0.02) {
-    ai.wx = rand(120, WORLD_W - 120);
-    ai.wy = rand(100, WORLD_H - 100);
+  // 3) 在平台上閒晃（目標點會跟著平台縮小；快掉的外圈不去）
+  const r = g.warnR || g.arenaR;
+  const outside = !g.inArena(ai.wx, ai.wy, r - 0.1);
+  if (outside || Math.hypot(ai.wx - p.x, ai.wy - p.y) < 40 || Math.random() < 0.02) {
+    [ai.wx, ai.wy] = g.randomPointInArena(Math.max(0.2, (r - 0.1) / g.arenaR));
   }
   moveSafely(p, g, ai.wx - p.x, ai.wy - p.y, go);
 }

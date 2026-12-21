@@ -50,7 +50,8 @@ function openTunnelOnce() {
       url ? '通道一直連不上 Cloudflare，請確認這台電腦可以上網。' : '等太久都沒有拿到外網網址，請確認這台電腦可以上網。',
     )), 45000);
 
-    tunnel = spawn('cloudflared', ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`], {
+    // 用 http2（TCP）連 Cloudflare：場地 Wi-Fi 常常擋或丟 UDP，比預設的 QUIC 穩
+    tunnel = spawn('cloudflared', ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--url', `http://127.0.0.1:${PORT}`], {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     tunnel.on('error', (err) => {

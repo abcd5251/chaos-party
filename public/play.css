@@ -128,3 +128,6 @@ html, body {
 
 .hurt-flash { position: absolute; inset: 0; pointer-events: none; background: rgba(255,30,60,.55); opacity: 0; transition: opacity .35s; }
 .hurt-flash.on { opacity: 1; transition: none; }
+
+/* 純走位：活著時沒有按鈕，搖桿區佔滿整個畫面 */
+.btn-zone.hidden { display: none; }

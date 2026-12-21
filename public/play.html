@@ -43,11 +43,11 @@
     <div class="pad">
       <div id="stickZone" class="stick-zone">
         <div id="stickBase" class="stick-base"><div id="stickKnob" class="stick-knob"></div></div>
-        <div class="zone-hint">按住拖曳移動</div>
+        <div class="zone-hint">按住任何地方拖曳移動</div>
       </div>
-      <div class="btn-zone">
-        <button id="btnDash" class="act dash"><span class="ic">💨</span><span class="lb">衝刺</span><i class="cd"></i></button>
-        <button id="btnAtk" class="act atk"><span class="ic">👊</span><span class="lb">揍人</span><i class="cd"></i></button>
+      <!-- 純走位：活著只有搖桿；變幽靈後才出現炸彈按鈕 -->
+      <div id="btnZone" class="btn-zone hidden">
+        <button id="btnAtk" class="act atk"><span class="ic">💣</span><span class="lb">炸彈</span><i class="cd"></i></button>
       </div>
     </div>
     <div id="overlay" class="overlay hidden"></div>

@@ -28,16 +28,16 @@ export const EVENT_INFO = {
   boulder: { name: '滾石來襲', icon: '🪨', desc: '注意箭頭方向！' },
   lightning: { name: '雷擊', icon: '⚡', desc: '閃電正在鎖定你！快跑！' },
   tornado: { name: '龍捲風', icon: '🌪️', desc: '別被吸進去！' },
-  crates: { name: '空投障礙', icon: '📦', desc: '小心被砸到！打爛箱子有愛心' },
+  crates: { name: '空投障礙', icon: '📦', desc: '小心被砸到！落地後會擋路' },
   ice: { name: '冰凍地板', icon: '🧊', desc: '超滑！小心煞不住！' },
   reverse: { name: '控制反轉', icon: '🔄', desc: '上下左右全部顛倒！' },
-  shrink: { name: '地圖崩塌', icon: '💀', desc: '邊緣正在崩落，往中間跑！' },
+  shrink: { name: '平台崩落', icon: '💀', desc: '最外圈閃紅就要掉了，往中間走！' },
   poison: { name: '毒霧驟死', icon: '☠️', desc: '每 2.5 秒全員扣半顆心，撐到最後的人贏！' },
 };
 
 // 傷害來源的中文名稱（擊殺訊息用）
 export const SOURCE_NAME = {
-  punch: '拳頭', fall: '深淵', fire: '火焰', meteor: '隕石', boulder: '滾石',
+  punch: '拳頭', fall: '尖刺坑', fire: '火焰', meteor: '隕石', boulder: '滾石',
   lightning: '雷電', tornado: '龍捲風', crates: '空投箱', bomb: '幽靈炸彈', poison: '毒霧',
 };
 

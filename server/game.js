@@ -1,8 +1,8 @@
 // 遊戲主邏輯：伺服器端權威模擬（60Hz），大螢幕只負責畫面，手機只送操作。
 
 import {
-  TILE, COLS, ROWS, WORLD_W, WORLD_H, ROUND_TIME, COUNTDOWN, PHASES, POISON,
-  MIN_PLAYERS, MAX_PLAYERS, MAX_HP, DAMAGE, PLAYER, COLORS, PILLARS, BOT_NAMES,
+  TILE, COLS, ROWS, WORLD_W, WORLD_H, ROUND_TIME, COUNTDOWN, PHASES, POISON, ARENA,
+  MIN_PLAYERS, MAX_PLAYERS, MAX_HP, DAMAGE, PLAYER, COLORS, PILLARS, PILLAR_R, BOT_NAMES,
 } from './config.js';
 import { EVENT_CLASSES, EVENT_WEIGHTS, EVENT_INFO, SOURCE_NAME, GhostBomb } from './events.js';
 import { updateBot } from './bots.js';
@@ -53,8 +53,11 @@ export class Game {
     this.phase = 0;
     this.nextEventAt = 2;
     this.lastTypes = [];
-    this.shrinkStep = 0;
-    this.nextShrinkAt = Infinity;
+    this.arenaR = 1; // 圓柱平台目前的半徑（比例）
+    this.warnR = 0; // 正在閃紅、等一下要縮到的半徑（0 = 沒有）
+    this.warnEnd = 0;
+    this.shrinkCount = 0;
+    this.nextShrinkAt = ARENA.start;
     this.heartAt = 12;
     this.lastEvent = null;
     this.poisonOn = false;
@@ -68,8 +71,53 @@ export class Game {
   isPillar(i) { return this.pillars.has(i); }
   isSolid(i) { return this.pillars.has(i) || this.crates.has(i); }
   isHole(i) { return this.tiles[i] === TILE_HOLE || this.tiles[i] === TILE_GONE; }
-  isFloor(i) { return i >= 0 && !this.isHole(i); }
-  isFloorAt(x, y) { return this.isFloor(this.tileIndexAt(x, y)); }
+  // 圓柱平台：世界座標裡的橢圓（從斜上方看圓柱頂面）
+  inArena(x, y, r = this.arenaR) {
+    const dx = (x - WORLD_W / 2) / (WORLD_W / 2), dy = (y - WORLD_H / 2) / (WORLD_H / 2);
+    return dx * dx + dy * dy <= r * r;
+  }
+  tileCenter(i) { return [(i % COLS + 0.5) * TILE, (Math.floor(i / COLS) + 0.5) * TILE]; }
+  tileInArena(i, margin = 0) { const [x, y] = this.tileCenter(i); return this.inArena(x, y, this.arenaR - margin); }
+  isFloor(i) { return i >= 0 && !this.isHole(i) && this.tileInArena(i); }
+  isFloorAt(x, y) {
+    const i = this.tileIndexAt(x, y);
+    return i >= 0 && !this.isHole(i) && this.inArena(x, y);
+  }
+  randomPointInArena(scale = 0.8) {
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * this.arenaR * scale;
+    return [WORLD_W / 2 + Math.cos(a) * r * WORLD_W / 2, WORLD_H / 2 + Math.sin(a) * r * WORLD_H / 2];
+  }
+
+  // 外圈開始閃紅，warn 秒後掉下去
+  beginShrink() {
+    if (this.warnR || this.arenaR <= ARENA.minR + 0.001) return false;
+    this.warnR = Math.max(ARENA.minR, this.arenaR - ARENA.step);
+    this.warnEnd = this.elapsed + ARENA.warn;
+    if (this.shrinkCount === 0) this.announce('shrink');
+    else this.fx({ k: 'alarm' });
+    this.shrinkCount++;
+    return true;
+  }
+
+  finishShrink() {
+    const from = this.arenaR;
+    this.arenaR = this.warnR;
+    this.warnR = 0;
+    // 掉出平台的圓柱、箱子一起掉下去
+    for (const i of [...this.pillars]) {
+      if (this.tileInArena(i, 0.07)) continue;
+      this.pillars.delete(i);
+      const [x, y] = this.tileCenter(i);
+      this.fx({ k: 'bfall', x, y });
+    }
+    for (const i of [...this.crates.keys()]) {
+      if (this.tileInArena(i, 0.03)) continue;
+      this.crates.delete(i);
+      const [x, y] = this.tileCenter(i);
+      this.fx({ k: 'bfall', x, y });
+    }
+    this.fx({ k: 'ringfall', from: +from.toFixed(3), to: +this.arenaR.toFixed(3) });
+  }
 
   crackTile(i, warn, hole) {
     if (i < 0 || this.pillars.has(i)) return;
@@ -92,16 +140,6 @@ export class Game {
     if (this.crates.has(i)) {
       this.crates.delete(i);
       this.fx({ k: 'bfall', x: (i % COLS + 0.5) * TILE, y: (Math.floor(i / COLS) + 0.5) * TILE });
-    }
-  }
-
-  shrinkRing(k) {
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      if (Math.min(c, r, COLS - 1 - c, ROWS - 1 - r) !== k) continue;
-      const i = r * COLS + c;
-      if (this.tiles[i] === TILE_GONE) continue;
-      this.tiles[i] = TILE_SWARN;
-      this.tileT[i] = 2.6;
     }
   }
 
@@ -144,11 +182,13 @@ export class Game {
   // ------------------------------------------------------------------ 危險評估（電腦玩家用）
   dangerAt(x, y) {
     const i = this.tileIndexAt(x, y);
-    if (i < 0) return 3;
+    if (i < 0 || !this.inArena(x, y)) return 3;
     const s = this.tiles[i];
     if (s === TILE_HOLE || s === TILE_GONE) return 3;
     if (this.isSolid(i)) return 3;
     let d = s === TILE_WARN || s === TILE_SWARN ? 1.5 : 0;
+    if (this.warnR && !this.inArena(x, y, this.warnR)) d += 1.5; // 快掉的外圈
+    else if (!this.inArena(x, y, this.arenaR - 0.06)) d += 0.4; // 太靠邊
     for (const ev of this.events) d += ev.danger(x, y);
     return d;
   }
@@ -208,6 +248,7 @@ export class Game {
     for (let i = 0; i < COLS * ROWS; i++) {
       if (!this.isFloor(i) || this.isSolid(i) || this.tiles[i] !== TILE_OK) continue;
       const x = (i % COLS + 0.5) * TILE, y = (Math.floor(i / COLS) + 0.5) * TILE;
+      if (!this.inArena(x, y, (this.warnR || this.arenaR) - 0.08)) continue;
       let score = this.dangerAt(x, y) * 10 + Math.hypot(x - WORLD_W / 2, y - WORLD_H / 2) * 0.004 + Math.random() * 1.2;
       for (const q of this.players) if (q !== p && q.alive && !q.ghost && Math.hypot(q.x - x, q.y - y) < 60) score += 2;
       if (score < bestScore) { bestScore = score; best = { x, y }; }
@@ -273,7 +314,7 @@ export class Game {
     const vn = p.name, kn = killer?.name;
     let msg;
     if (src === 'punch') msg = `${kn} 一拳 KO 了 ${vn}！`;
-    else if (src === 'fall') msg = killer ? `${kn} 把 ${vn} 推下深淵！` : `${vn} 失足掉下去了…`;
+    else if (src === 'fall') msg = killer ? `${kn} 把 ${vn} 推進尖刺坑！` : `${vn} 掉進尖刺坑了…`;
     else if (src === 'bomb') msg = killer ? `👻 ${kn} 的幽靈炸彈炸飛了 ${vn}！` : `${vn} 被幽靈炸彈炸飛了！`;
     else msg = killer ? `${kn} 把 ${vn} 推進了${SOURCE_NAME[src] || '災難'}！` : `${vn} 被${SOURCE_NAME[src] || '災難'}淘汰了！`;
     this.fx({ k: 'ko', x: Math.round(p.x), y: Math.round(p.y), c: p.slot, kc: killer ? killer.slot : -1, msg });
@@ -288,6 +329,8 @@ export class Game {
       this.fx({ k: 'bombDrop', x: Math.round(p.x), y: Math.round(p.y), c: p.slot });
       return;
     }
+    // 純走位閃避：活著的玩家不能揍人（下面的揍人程式保留，之後想加回來把這行拿掉即可）
+    if (!PLAYER.canPunch) return;
     if (!p.alive || p.fallT > 0 || p.punchCd > 0) return;
     p.punchCd = PLAYER.punchCd;
     p.punchT = 0.16;
@@ -316,6 +359,7 @@ export class Game {
   }
 
   onDash(p) {
+    if (!PLAYER.canDash) return; // 純走位閃避：沒有衝刺
     if (!['lobby', 'playing', 'ending', 'results'].includes(this.mode)) return;
     if (!p.alive || p.ghost || p.fallT > 0 || p.dashCd > 0) return;
     let dx = p.inX, dy = p.inY;
@@ -340,9 +384,12 @@ export class Game {
 
   finishFall(p) {
     p.fallT = 0;
-    if (this.mode === 'playing') {
+    const hurt = this.mode === 'playing';
+    this.fx({ k: 'spike', x: Math.round(p.x), y: Math.round(p.y), c: p.slot, d: hurt ? 1 : 0 });
+    if (hurt) {
       p.hp -= DAMAGE.default;
       p.hitFlash = 0.3;
+      this.buzz(p, [200, 60, 200]);
       if (p.hp <= 0) { this.kill(p, 'fall', null); return; }
     }
     this.respawn(p);
@@ -424,7 +471,9 @@ export class Game {
     for (let r = r0 - 1; r <= r0 + 1; r++) {
       for (let c = c0 - 1; c <= c0 + 1; c++) {
         if (c < 0 || r < 0 || c >= COLS || r >= ROWS) continue;
-        if (!this.isSolid(r * COLS + c)) continue;
+        const ti = r * COLS + c;
+        if (this.pillars.has(ti)) { this.collidePillar(p, (c + 0.5) * TILE, (r + 0.5) * TILE); continue; }
+        if (!this.crates.has(ti)) continue;
         const rx = c * TILE, ry = r * TILE;
         const nx = clamp(p.x, rx, rx + TILE), ny = clamp(p.y, ry, ry + TILE);
         let dx = p.x - nx, dy = p.y - ny;
@@ -446,6 +495,20 @@ export class Game {
         if (kn < 0) { p.kvx -= 1.5 * kn * dx; p.kvy -= 1.5 * kn * dy; } // 撞牆反彈
       }
     }
+  }
+
+  collidePillar(p, cx, cy) {
+    let dx = p.x - cx, dy = p.y - cy;
+    let d = Math.hypot(dx, dy);
+    const min = PLAYER.radius + PILLAR_R;
+    if (d >= min) return;
+    if (d === 0) { dx = 1; dy = 0; d = 1; }
+    dx /= d; dy /= d;
+    p.x = cx + dx * min; p.y = cy + dy * min;
+    const vn = p.vx * dx + p.vy * dy;
+    if (vn < 0) { p.vx -= vn * dx; p.vy -= vn * dy; }
+    const kn = p.kvx * dx + p.kvy * dy;
+    if (kn < 0) { p.kvx -= 1.5 * kn * dx; p.kvy -= 1.5 * kn * dy; }
   }
 
   separatePlayers() {
@@ -473,6 +536,7 @@ export class Game {
     for (let i = 0; i < COLS * ROWS; i++) {
       if (this.tiles[i] !== TILE_OK || this.isSolid(i)) continue;
       const x = (i % COLS + 0.5) * TILE, y = (Math.floor(i / COLS) + 0.5) * TILE;
+      if (!this.inArena(x, y, (this.warnR || this.arenaR) - 0.1)) continue;
       if (this.dangerAt(x, y) < 0.5) options.push({ x, y });
     }
     if (!options.length) return;
@@ -513,14 +577,11 @@ export class Game {
       this.phase = ph;
       this.fx({ k: 'phase', i: ph, name: PHASES[ph].name });
       this.nextEventAt = Math.max(this.nextEventAt, this.elapsed + 2.5);
-      if (ph === PHASES.length - 1) this.nextShrinkAt = this.elapsed + 0.3;
     }
-    if (this.shrinkStep < 4 && this.elapsed >= this.nextShrinkAt) {
-      if (this.shrinkStep === 0) this.announce('shrink');
-      else this.fx({ k: 'alarm' });
-      this.shrinkRing(this.shrinkStep);
-      this.shrinkStep++;
-      this.nextShrinkAt += 7.5;
+    if (this.warnR && this.elapsed >= this.warnEnd) this.finishShrink();
+    if (!this.warnR && this.elapsed >= this.nextShrinkAt) {
+      this.beginShrink();
+      this.nextShrinkAt = this.elapsed + ARENA.every;
     }
     if (this.elapsed >= this.nextEventAt) {
       const ok = this.spawnRandomEvent();
@@ -583,10 +644,7 @@ export class Game {
   // 主持人測試用：大螢幕網址加 ?debug，按數字鍵直接觸發災難
   debugEvent(type) {
     if (this.mode !== 'playing') return;
-    if (type === 'shrink') {
-      if (this.shrinkStep < 4) { this.announce('shrink'); this.shrinkRing(this.shrinkStep++); }
-      return;
-    }
+    if (type === 'shrink') { this.beginShrink(); return; }
     if (type === 'poison') { if (!this.poisonOn) this.startPoison(); return; }
     const C = EVENT_CLASSES[type];
     if (!C) return;
@@ -818,6 +876,8 @@ export class Game {
       ice: this.ice ? 1 : 0,
       rev: this.reverse ? 1 : 0,
       po: this.poisonOn ? 1 : 0,
+      ar: +this.arenaR.toFixed(3),
+      aw: this.warnR ? +this.warnR.toFixed(3) : 0,
       fx: this.fxQueue,
       res: this.mode === 'results' ? this.results : null,
     };
@@ -841,6 +901,7 @@ export class Game {
       dc: +(p.dashCd / PLAYER.dashCd).toFixed(2),
       bc: +(p.bombCd / PLAYER.bombCd).toFixed(2),
       rev: this.reverse ? 1 : 0, ice: this.ice ? 1 : 0, po: this.poisonOn ? 1 : 0,
+      eg: this.warnR && p.alive && !p.ghost && !this.inArena(p.x, p.y, this.warnR) ? 1 : 0, // 站在快掉的外圈
       rt: Math.ceil(Math.max(0, ROUND_TIME - this.elapsed)),
       cd: Math.ceil(this.countT),
       ev: ev ? { n: ev.name, i: ev.icon } : null,

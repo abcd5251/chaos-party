@@ -8,6 +8,8 @@ const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",syste
 const T_OK = 0, T_WARN = 1, T_HOLE = 2, T_GONE = 3, T_SWARN = 4;
 const DEPTH = 24; // 地板厚度
 const PILLAR_H = 46;
+const PILLAR_R = 26; // 圓柱半徑（和伺服器 config.js 的 PILLAR_R 一樣）
+const PIT_PAD = 26; // 尖刺坑比平台大一圈
 const CRATE_H = 34;
 const R = 22;
 
@@ -102,6 +104,16 @@ export class Renderer {
     this.colors = init.colors.map((c) => c.hex);
     this.maxHp = init.maxHp;
     this.tileAnim = Array.from({ length: this.cols * this.rows }, () => ({ s: 0, prev: 0, t0: -10 }));
+    this.tileD = this.tileAnim.map((_, i) => {
+      const dx = ((i % this.cols) + 0.5) * this.T / (this.W / 2) - 1;
+      const dy = (Math.floor(i / this.cols) + 0.5) * this.T / (this.H / 2) - 1;
+      return Math.hypot(dx, dy);
+    });
+    this.arR = 1;
+    this.arW = 0;
+    this.ringFalls = [];
+    this.spikeHits = [];
+    this.pit = this.makePit();
     this.cracks = this.tileAnim.map((_, i) => {
       const segs = [];
       const n = 3 + Math.floor(hash(i) * 3);
@@ -129,9 +141,60 @@ export class Renderer {
     this.canvas.height = Math.round(VH * this.k);
   }
 
+  // 尖刺坑（只畫一次存起來）
+  makePit() {
+    const { W, H } = this;
+    const pw = W + PIT_PAD * 2, ph = H + PIT_PAD * 2 + DEPTH;
+    const cv = document.createElement('canvas');
+    cv.width = pw * 2; cv.height = ph * 2;
+    const c = cv.getContext('2d');
+    c.scale(2, 2);
+    const bg = c.createRadialGradient(pw / 2, ph / 2, 40, pw / 2, ph / 2, pw * 0.6);
+    bg.addColorStop(0, '#2a1033');
+    bg.addColorStop(1, '#0a0410');
+    c.fillStyle = bg;
+    roundRect(c, 0, 0, pw, ph, 48);
+    c.fill();
+    c.save();
+    roundRect(c, 0, 0, pw, ph, 48);
+    c.clip();
+    const sx = 26, sy = 22;
+    for (let row = 0, y = 10; y < ph + 20; row++, y += sy) {
+      for (let x = (row % 2) * (sx / 2) - 6; x < pw + 20; x += sx) {
+        const w = 15, h = 19;
+        const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+        g.addColorStop(0, '#5a5d73');
+        g.addColorStop(0.45, '#e3e6f2');
+        g.addColorStop(1, '#4a4c60');
+        c.fillStyle = 'rgba(0,0,0,0.35)';
+        c.beginPath(); c.ellipse(x, y + 2, w * 0.55, 3, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = g;
+        c.beginPath(); c.moveTo(x - w / 2, y); c.lineTo(x, y - h); c.lineTo(x + w / 2, y); c.closePath(); c.fill();
+        c.fillStyle = '#ff3b55';
+        c.beginPath(); c.moveTo(x - 2.6, y - h + 6); c.lineTo(x, y - h); c.lineTo(x + 2.6, y - h + 6); c.closePath(); c.fill();
+      }
+    }
+    // 越外面越暗，像很深的坑
+    const v = c.createRadialGradient(pw / 2, ph / 2, Math.min(pw, ph) * 0.25, pw / 2, ph / 2, pw * 0.62);
+    v.addColorStop(0, 'rgba(10,0,20,0.15)');
+    v.addColorStop(1, 'rgba(10,0,20,0.6)');
+    c.fillStyle = v;
+    c.fillRect(0, 0, pw, ph);
+    c.fillStyle = 'rgba(255,40,70,0.08)';
+    c.fillRect(0, 0, pw, ph);
+    c.restore();
+    c.strokeStyle = '#3d1a4f';
+    c.lineWidth = 6;
+    roundRect(c, 3, 3, pw - 6, ph - 6, 46);
+    c.stroke();
+    return cv;
+  }
+
   // ------------------------------------------------------------------ 收到新狀態
   ingest(s, now) {
     if (!this.init) return;
+    this.arR = s.ar ?? 1;
+    this.arW = s.aw || 0;
     for (let i = 0; i < s.ti.length; i++) {
       const v = s.ti.charCodeAt(i) - 48;
       const a = this.tileAnim[i];
@@ -176,6 +239,21 @@ export class Renderer {
       case 'fall':
         this.burst(f.x, f.y, 10, ['#d8cfc0', '#a99c88'], 120, 0.6, 4);
         sfx.play('fall');
+        break;
+      case 'spike':
+        this.spikeHits.push({ x: f.x, y: f.y, t0: now });
+        this.burst(f.x, f.y - 10, 16, ['#e3e6f2', '#8a8ea3', '#ff3b55', col], 260, 0.6, 4, -80);
+        this.ring(f.x, f.y, '#ff3b55', 70);
+        if (f.d) {
+          this.text(f.x, f.y - 60, '尖刺 -1 ❤', '#ff4d6d', 34);
+          this.shake(7);
+          sfx.play('hurt');
+        } else sfx.play('boing');
+        break;
+      case 'ringfall':
+        this.ringFalls.push({ from: f.from, to: f.to, t0: now });
+        this.shake(5);
+        sfx.play('crash');
         break;
       case 'spawn':
         this.burst(f.x, f.y - 20, 16, ['#fff', col], 200, 0.6, 3);
@@ -249,7 +327,7 @@ export class Renderer {
         sfx.play('alarm');
         break;
       case 'phase':
-        this.banner = { kind: 'phase', icon: ['🌱', '⚠️', '🔥', '💀'][f.i] || '⚠️', name: f.i === 0 ? '開始！' : `第 ${f.i + 1} 階段：${f.name}`, desc: ['', '災難會更頻繁、同時發生！', '大災難時刻！撐住！', '地圖開始崩塌！往中間跑！'][f.i] || '', t0: now };
+        this.banner = { kind: 'phase', icon: ['🌱', '⚠️', '🔥', '💀'][f.i] || '⚠️', name: f.i === 0 ? '開始！' : `第 ${f.i + 1} 階段：${f.name}`, desc: ['', '災難會更頻繁、同時發生！', '大災難時刻！撐住！', '平台越來越小，撐到最後！'][f.i] || '', t0: now };
         sfx.play('phase');
         sfx.setPhase(f.i);
         break;
@@ -259,6 +337,8 @@ export class Renderer {
       case 'countdown':
         this.feed = [];
         this.decals = [];
+        this.ringFalls = [];
+        this.spikeHits = [];
         this.big = { text: '準備！', t0: now, color: '#ffffff' };
         sfx.setPhase(0);
         break;
@@ -405,17 +485,26 @@ export class Renderer {
     const ctx = this.ctx;
     const { T, W, H } = this;
 
-    // 平台外光暈
+    // 尖刺坑（平台外和洞裡看得到）
     ctx.save();
-    ctx.shadowColor = 'rgba(150,110,255,0.55)';
-    ctx.shadowBlur = 70;
-    ctx.fillStyle = '#0d0720';
-    ctx.fillRect(0, 0, W, H + DEPTH);
+    ctx.shadowColor = 'rgba(255,60,90,0.35)';
+    ctx.shadowBlur = 60;
+    ctx.drawImage(this.pit, -PIT_PAD, -PIT_PAD, W + PIT_PAD * 2, H + PIT_PAD * 2 + DEPTH);
     ctx.restore();
+    this.drawPitSigns(s);
+    this.drawSpikeHits(now);
 
+    this.drawCylinder(now);
+    ctx.save();
+    this.arenaPath();
+    ctx.clip();
     this.drawTiles(now);
     if (s.ice) this.drawIce(now, hz.find((h) => h.k === 'ice'));
     this.drawDecals(now);
+    for (const h of hz) if (h.k === 'flood') this.drawFlood(h, now);
+    ctx.restore();
+    this.drawRingWarn(now);
+    this.drawRingFalls(now);
     if (hz.some((h) => h.k === 'storm')) {
       ctx.fillStyle = 'rgba(10,15,50,0.35)';
       ctx.fillRect(0, 0, W, H + DEPTH);
@@ -424,7 +513,6 @@ export class Renderer {
     // 地面層危險提示
     for (const h of hz) {
       if (h.k === 'fire' && h.s === 'w') this.drawFireWarn(h, now);
-      else if (h.k === 'flood') this.drawFlood(h, now);
       else if (h.k === 'meteor') this.drawMeteorTarget(h, now);
       else if (h.k === 'bolt') this.drawBoltMarker(h, now);
       else if (h.k === 'drop') this.drawDropShadow(h, now);
@@ -436,7 +524,7 @@ export class Renderer {
 
     // 依 y 排序的物件
     const ents = [];
-    for (const i of s.pa) ents.push({ y: (Math.floor(i / this.cols) + 1) * T, f: () => this.drawPillar(i) });
+    for (const i of s.pa) ents.push({ y: (Math.floor(i / this.cols) + 0.5) * T + 4, f: () => this.drawPillar(i) });
     for (const [i, hp] of s.cr) ents.push({ y: (Math.floor(i / this.cols) + 1) * T - 1, f: () => this.drawCrate(i, hp, now) });
     for (const p of players) if (!p.g) ents.push({ y: p.y + (p.fa > 0 ? -100 : 0), f: () => this.drawPlayer(p, now, s) });
     for (const h of hz) {
@@ -462,17 +550,7 @@ export class Renderer {
   drawTiles(now) {
     const ctx = this.ctx;
     const { T, cols, rows } = this;
-    // 先畫洞（深淵）
-    for (let i = 0; i < cols * rows; i++) {
-      const st = this.tileAnim[i].s;
-      if (st !== T_HOLE && st !== T_GONE) continue;
-      const x = (i % cols) * T, y = Math.floor(i / cols) * T;
-      const g = ctx.createLinearGradient(0, y, 0, y + T);
-      g.addColorStop(0, '#05020c');
-      g.addColorStop(1, '#1a0f33');
-      ctx.fillStyle = g;
-      ctx.fillRect(x, y, T + 0.5, T + 0.5);
-    }
+    // 洞不畫地板，直接露出下面的尖刺坑
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const i = r * cols + c;
@@ -486,7 +564,8 @@ export class Renderer {
         }
         let ox = 0, oy = 0, alpha = 1;
         if (st === T_OK && a.prev === T_HOLE && age < 0.4) { const k = age / 0.4; oy = (1 - k) * 40; alpha = k; }
-        if (st === T_WARN || st === T_SWARN) {
+        const edge = this.arW && this.tileD[i] > this.arW;
+        if (st === T_WARN || st === T_SWARN || edge) {
           const amp = st === T_WARN ? 2.4 : 1.6;
           ox = Math.sin(now * 61 + i) * amp;
           oy += Math.cos(now * 53 + i * 3) * amp * 0.6;
@@ -505,7 +584,7 @@ export class Renderer {
           ctx.fillStyle = `rgba(255,40,70,${0.25 + pulse * 0.35})`;
           ctx.fillRect(x + ox, y + oy, T, T);
           this.drawCracks(i, x + ox, y + oy);
-        }
+        } else if (edge) this.drawCracks(i, x + ox, y + oy);
         ctx.globalAlpha = 1;
       }
     }
@@ -575,26 +654,181 @@ export class Renderer {
   drawPillar(i) {
     const ctx = this.ctx;
     const T = this.T;
-    const x = (i % this.cols) * T, y = Math.floor(i / this.cols) * T;
-    ctx.fillStyle = 'rgba(30,10,60,0.25)';
-    ctx.fillRect(x + 4, y + T - 6, T, 10);
-    const g = ctx.createLinearGradient(0, y + T - PILLAR_H, 0, y + T);
-    g.addColorStop(0, '#6d5bb0');
-    g.addColorStop(1, '#43357a');
+    const cx = ((i % this.cols) + 0.5) * T, cy = (Math.floor(i / this.cols) + 0.5) * T;
+    const r = PILLAR_R, h = PILLAR_H;
+    ctx.fillStyle = 'rgba(30,10,60,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 5, cy + 5, r + 3, (r + 3) * 0.75, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 柱身：左右暗、中間亮，看起來是圓的
+    const g = ctx.createLinearGradient(cx - r, 0, cx + r, 0);
+    g.addColorStop(0, '#3a2d6c');
+    g.addColorStop(0.4, '#7d6cc8');
+    g.addColorStop(0.65, '#6a59b4');
+    g.addColorStop(1, '#2f2459');
     ctx.fillStyle = g;
-    ctx.fillRect(x, y + T - PILLAR_H, T, PILLAR_H);
+    ctx.beginPath();
+    ctx.moveTo(cx - r, cy - h);
+    ctx.lineTo(cx - r, cy);
+    ctx.arc(cx, cy, r, Math.PI, 0, true);
+    ctx.lineTo(cx + r, cy - h);
+    ctx.closePath();
+    ctx.fill();
+    // 頂面
     ctx.fillStyle = '#a597e6';
-    roundRect(ctx, x, y - PILLAR_H, T, T, 6);
+    ctx.beginPath();
+    ctx.arc(cx, cy - h, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#bfb3f5';
-    roundRect(ctx, x + 6, y - PILLAR_H + 6, T - 12, T - 12, 5);
+    ctx.beginPath();
+    ctx.arc(cx, cy - h, r - 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#8f80d6';
-    ctx.font = `900 30px ${FONT}`;
+    ctx.font = `900 26px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('★', x + T / 2, y - PILLAR_H + T / 2 + 1);
+    ctx.fillText('★', cx, cy - h + 1);
     ctx.textBaseline = 'alphabetic';
+  }
+
+  // ------------------------------------------------------------------ 圓柱平台
+  arenaPath(r = this.arR) {
+    const { W, H } = this;
+    this.ctx.beginPath();
+    this.ctx.ellipse(W / 2, H / 2, (W / 2) * r, (H / 2) * r, 0, 0, Math.PI * 2);
+  }
+
+  // 圓柱側面：從頂面下緣往下延伸 DEPTH
+  drawCylinder(now) {
+    const ctx = this.ctx;
+    const { W, H } = this;
+    const cx = W / 2, cy = H / 2, A = (W / 2) * this.arR, B = (H / 2) * this.arR;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + DEPTH + 16, A + 4, B + 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const g = ctx.createLinearGradient(cx - A, 0, cx + A, 0);
+    g.addColorStop(0, '#5b4a37');
+    g.addColorStop(0.3, '#a8957a');
+    g.addColorStop(0.5, '#c9b89b');
+    g.addColorStop(0.72, '#a08d72');
+    g.addColorStop(1, '#4f4030');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(cx + A, cy);
+    ctx.lineTo(cx + A, cy + DEPTH);
+    ctx.ellipse(cx, cy + DEPTH, A, B, 0, 0, Math.PI);
+    ctx.lineTo(cx - A, cy);
+    ctx.ellipse(cx, cy, A, B, 0, Math.PI, 0, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,20,0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + DEPTH * 0.55, A, B, 0, 0.05, Math.PI - 0.05);
+    ctx.stroke();
+    // 頂面邊緣亮線
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, A - 1, B - 1, 0, 0.02, Math.PI - 0.02);
+    ctx.stroke();
+  }
+
+  // 快掉的外圈：紅色閃爍
+  drawRingWarn(now) {
+    if (!this.arW) return;
+    const ctx = this.ctx;
+    const { W, H } = this;
+    const pulse = Math.sin(now * 16) > 0 ? 1 : 0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(W / 2, H / 2, (W / 2) * this.arR, (H / 2) * this.arR, 0, 0, Math.PI * 2);
+    ctx.ellipse(W / 2, H / 2, (W / 2) * this.arW, (H / 2) * this.arW, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,40,70,${0.22 + pulse * 0.3})`;
+    ctx.fill('evenodd');
+    ctx.setLineDash([14, 9]);
+    ctx.lineDashOffset = -now * 40;
+    ctx.strokeStyle = 'rgba(255,230,90,0.95)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(W / 2, H / 2, (W / 2) * this.arW, (H / 2) * this.arW, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 外圈格子一塊一塊掉下去
+  drawRingFalls(now) {
+    const { T, cols } = this;
+    this.ringFalls = this.ringFalls.filter((f) => now - f.t0 < 1.4);
+    for (const f of this.ringFalls) {
+      for (let i = 0; i < this.tileD.length; i++) {
+        const d = this.tileD[i];
+        if (d <= f.to || d > f.from + 0.04) continue;
+        const st = this.tileAnim[i].s;
+        if (st === T_HOLE || st === T_GONE) continue;
+        const age = now - f.t0 - hash(i * 3.7) * 0.45;
+        if (age < 0 || age > 0.9) continue;
+        this.drawRingPiece(i, f, age);
+      }
+    }
+  }
+
+  // 一塊外圈碎片：只保留這格原本在「掉落那一圈」裡的部分，跟著往下掉
+  drawRingPiece(i, f, age) {
+    const ctx = this.ctx;
+    const { T, cols, W, H } = this;
+    const c = i % cols, r = Math.floor(i / cols);
+    const tx = (c + 0.5) * T, ty = (r + 0.5) * T;
+    const k = age / 0.9;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.translate(tx, ty + k * k * 380);
+    ctx.rotate((hash(c * 31 + r) - 0.5) * k * 1.2);
+    ctx.scale(1 - k * 0.4, 1 - k * 0.4);
+    ctx.beginPath();
+    ctx.ellipse(W / 2 - tx, H / 2 - ty, (W / 2) * f.from, (H / 2) * f.from, 0, 0, Math.PI * 2);
+    ctx.ellipse(W / 2 - tx, H / 2 - ty, (W / 2) * f.to, (H / 2) * f.to, 0, 0, Math.PI * 2);
+    ctx.clip('evenodd');
+    this.drawTileTop(-T / 2, -T / 2, c, r);
+    ctx.fillStyle = 'rgba(255,40,70,0.25)';
+    ctx.fillRect(-T / 2, -T / 2, T, T);
+    this.drawCracks(i, -T / 2, -T / 2);
+    ctx.restore();
+  }
+
+  // 掉下去的地方冒出尖刺
+  drawSpikeHits(now) {
+    const ctx = this.ctx;
+    this.spikeHits = this.spikeHits.filter((h) => now - h.t0 < 0.8);
+    for (const h of this.spikeHits) {
+      const k = (now - h.t0) / 0.8;
+      const up = Math.min(1, k * 5);
+      ctx.save();
+      ctx.globalAlpha = 1 - Math.max(0, k - 0.6) / 0.4;
+      for (let j = -2; j <= 2; j++) {
+        const x = h.x + j * 13, hh = (30 - Math.abs(j) * 6) * up;
+        const g = ctx.createLinearGradient(x - 7, 0, x + 7, 0);
+        g.addColorStop(0, '#5a5d73'); g.addColorStop(0.45, '#f0f2fa'); g.addColorStop(1, '#4a4c60');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(x - 7, h.y + 6); ctx.lineTo(x, h.y + 6 - hh); ctx.lineTo(x + 7, h.y + 6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ff3b55';
+        ctx.beginPath(); ctx.moveTo(x - 2.5, h.y + 6 - hh + 7); ctx.lineTo(x, h.y + 6 - hh); ctx.lineTo(x + 2.5, h.y + 6 - hh + 7); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 四個角落的警告牌：掉下去會扣血
+  drawPitSigns(s) {
+    if (this.arR < 0.999 && s.m === 'playing') return; // 平台縮小後坑很明顯，就不擋畫面
+    const ctx = this.ctx;
+    const { W, H } = this;
+    ctx.textAlign = 'center';
+    for (const [x, y] of [[62, 26], [W - 62, 26], [62, H - 6], [W - 62, H - 6]]) {
+      outlinedText(ctx, '☠️ 尖刺坑', x, y, 20, '#ffd6dc', '#3a0812', 900, 5);
+      outlinedText(ctx, '掉下去 -1 ❤', x, y + 22, 16, '#ff8597', '#3a0812', 800, 4);
+    }
   }
 
   drawCrate(i, hp, now) {
@@ -1331,7 +1565,7 @@ export class Renderer {
     const ctx = this.ctx;
     const L = LAYOUT.lobby;
     ctx.textAlign = 'center';
-    outlinedText(ctx, '🎮 練習場：加入後就能先跑跑看、揍揍看（不會扣血）', L.x + (this.W * L.s) / 2, L.y - 40, 30, '#ffffff', '#1a1033', 800, 6);
+    outlinedText(ctx, '🎮 練習場：加入後先走走看（掉進尖刺坑練習時不扣血）', L.x + (this.W * L.s) / 2, L.y - 40, 30, '#ffffff', '#1a1033', 800, 6);
     // 每個顏色一個位置
     const n = this.colors.length;
     const y = L.y + (this.H + DEPTH) * L.s + 40;
